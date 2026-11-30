@@ -4,7 +4,7 @@ import { validationErrorHandler } from '../../../middleware/validation-handler.j
 import {
   ragUpload,
   createDocumentMulterErrorHandler,
-} from '../config/rag.upload.config.js';
+} from '../rag.upload.config.js';
 import {
   createDocumentController,
   listDocumentsController,

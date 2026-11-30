@@ -6,9 +6,10 @@ import {
   NotFoundError,
 } from '../../../utils/errors/index.js';
 import {
-  generateEmbedding,
-  generateTextContent,
-} from '../../../services/gemini.service.js';
+  generateQueryEmbedding,
+  generateDocEmbedding,
+} from './embedding.service.js';
+import { answerFromRagChunksService } from './ragGemini.service.js';
 import { cosineSimilarity } from '../../../utils/vector.js';
 
 const RAG_CHUNK_CHARS = parseInt(process.env.RAG_CHUNK_CHARS, 10) || 900;
@@ -150,10 +151,7 @@ export const createDocumentFromUploadService = async ({ file, userId }) => {
           const chunkId = chunkResult.insertId;
 
           try {
-            const embedding = await generateEmbedding(
-              chunk,
-              'RETRIEVAL_DOCUMENT',
-            );
+            const embedding = await generateDocEmbedding(chunk);
             const vectorSql = `
               INSERT INTO document_chunk_vectors (chunk_id, source_text, embedding, status)
               VALUES (?, ?, ?, 'ready')
@@ -338,7 +336,7 @@ export const searchInDocumentService = async ({
     throw new BadRequestError('Document is not ready for search yet.');
   }
 
-  const queryEmbedding = await generateEmbedding(query, 'RETRIEVAL_QUERY');
+  const queryEmbedding = await generateQueryEmbedding(query);
 
   const chunkSql = `
     SELECT 
@@ -403,34 +401,7 @@ export const queryDocumentService = async ({ documentId, userId, query }) => {
     };
   }
 
-  const contextText = chunks
-    .map(
-      (c, idx) =>
-        `[ref ${idx + 1}] (Section ${c.chunkIndex + 1}):\n${c.excerpt}`,
-    )
-    .join('\n\n---\n\n');
-
-  const prompt = `You are an AI assistant answering questions strictly based on the provided document excerpts below.
-Follow these rules:
-1. Base your answer solely on the provided context excerpts. Do not fabricate information.
-2. If the excerpts do not contain the answer, say "Based on the provided document, I cannot find an answer to this question."
-3. Cite the relevant source excerpts in your text using [ref 1], [ref 2], etc.
-4. Format your answer nicely using markdown.
-
---- CONTEXT EXCERPTS ---
-${contextText}
-
---- USER QUESTION ---
-${query}
-
---- ANSWER ---`;
-
-  let answer = '';
-  try {
-    answer = await generateTextContent(prompt);
-  } catch (error) {
-    answer = `Error generating AI answer: ${error.message}`;
-  }
+  const answer = await answerFromRagChunksService({ query, chunks });
 
   return {
     answer,
